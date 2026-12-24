@@ -1,0 +1,11 @@
+{
+  "name": "naui",
+  "version": "0.1.0",
+  "description": "Offline UI design workbench and AI skill for project-specific design systems",
+  "type": "module",
+  "bin": { "naui": "./bin/naui.mjs" },
+  "files": ["bin", "skills"],
+  "engines": { "node": ">=18" },
+  "license": "UNLICENSED",
+  "keywords": ["design-system", "ai", "skills", "ui", "workbench"]
+}
