@@ -7,8 +7,8 @@ NAUI is an AI skill and an offline HTML workbench starter for designing interfac
 After the package is published to npm, run these commands inside your project:
 
 ```sh
-npx naui install-skill
-npx naui init
+npx --package @namini40/naui naui install-skill
+npx --package @namini40/naui naui init
 ```
 
 The first command copies the skill to `.agents/skills/ui-design-workbench/`. Start a new agent session so it can discover the skill. The second creates `.ui/workbench.html` and its source under `.ui/workbench/`. Open the HTML directly in a browser.
@@ -35,7 +35,7 @@ The workbench generates prompts for one item, a level, or the project. Its promp
 
 ```sh
 npm pack
-npx --package ./naui-0.1.0.tgz naui --help
+npx --package ./namini40-naui-0.1.0.tgz naui --help
 ```
 
-Review the package contents with `npm pack --dry-run` before publishing. The repository owner needs to choose a license before offering the package as open source.
+Review the package contents with `npm pack --dry-run` before publishing. NAUI is available under the MIT license.
