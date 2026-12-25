@@ -7,7 +7,9 @@ const root = resolve(args[0]);
 const ui = join(root, '.ui');
 const dest = join(ui, 'workbench');
 const exists = async p => access(p).then(() => true, () => false);
-if (await exists(dest) || await exists(join(ui, 'workbench.html'))) throw new Error('A workbench already exists. Inspect it before changing it.');
+for (const path of [dest, join(ui, 'workbench.html'), join(ui, 'navigation.html')]) {
+  if (await exists(path)) throw new Error(`Workbench output already exists at ${path}. Inspect it before changing it.`);
+}
 await access(root);
 await mkdir(ui, { recursive: true });
 await cp(resolve(dirname(fileURLToPath(import.meta.url)), '../assets'), dest, { recursive: true, errorOnExist: true, force: false });

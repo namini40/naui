@@ -13,8 +13,11 @@ if (args.length) {
   const changes = UIDesign.changes(model, draft);
   console.log(JSON.stringify({changes, affected: UIDesign.affectedItems(model, changes).map(item => item.id)}, null, 2));
 } else {
-  const [template, style, shared, app] = await Promise.all(['template.html','style.css','model.js','app.js'].map(read));
-  const parts = {STYLE: style, DESIGN: JSON.stringify(model).replaceAll('<','\\u003c'), MODEL: shared, APP: app};
-  await writeFile(new URL('../workbench.html', here), template.replace(/<!-- (STYLE|DESIGN|MODEL|APP) -->/g, (_, key) => parts[key]));
-  console.log(`Built .ui/workbench.html (${model.revision})`);
+  const [template, style, shared, app, library, navigation] = await Promise.all(
+    ['template.html', 'style.css', 'model.js', 'app.js', 'library.js', 'navigation.html'].map(read)
+  );
+  const parts = {STYLE: style, DESIGN: JSON.stringify(model).replaceAll('<', '\\u003c'), MODEL: shared, APP: app, LIBRARY: library};
+  await writeFile(new URL('../workbench.html', here), template.replace(/<!-- (STYLE|DESIGN|MODEL|APP|LIBRARY) -->/g, (_, key) => parts[key]));
+  await writeFile(new URL('../navigation.html', here), navigation.replace('<!-- DESIGN -->', () => parts.DESIGN));
+  console.log(`Built .ui/workbench.html and .ui/navigation.html (${model.revision})`);
 }

@@ -2,14 +2,120 @@
   "schemaVersion": 1,
   "id": "starter-project",
   "title": "Starter project",
-  "levels": ["Tokens", "Base components", "Combinations", "Screen states", "Navigation"],
-  "targets": {"web": {"label": "Web", "root": "", "checks": []}},
-  "items": [
-    {"id":"color","level":0,"label":"Color","properties":{"accent":{"label":"Accent","type":"color","value":"#28685b","css":"--accent"}}},
-    {"id":"button","level":1,"label":"Button","uses":["color"]},
-    {"id":"card","level":2,"label":"Card","uses":["button"]},
-    {"id":"home","level":3,"label":"Home","uses":["card"],"properties":{"heading":{"label":"Title","type":"text","value":"Welcome","max":80}}},
-    {"id":"flow","level":4,"label":"Navigation","uses":["home"],"routes":{"home":"home"}}
+  "levels": [
+    "Tokens",
+    "Elements",
+    "Components",
+    "Screens",
+    "Navigation"
   ],
-  "preview": [{"id":"home","label":"Home","items":["card"]}]
+  "targets": {
+    "web": {
+      "label": "Web",
+      "root": "",
+      "checks": []
+    }
+  },
+  "items": [
+    {
+      "id": "color",
+      "level": 0,
+      "label": "Action accent",
+      "properties": {
+        "accent": {
+          "label": "Accent",
+          "type": "color",
+          "value": "#28685b",
+          "css": "--accent"
+        }
+      }
+    },
+    {
+      "id": "canvas-color",
+      "level": 0,
+      "label": "Canvas grid",
+      "properties": {
+        "dot": {
+          "label": "Dot color",
+          "type": "color",
+          "value": "#6a647e"
+        }
+      },
+      "paths": {
+        "web": [
+          "style.css",
+          "app.js"
+        ]
+      },
+      "usage": "the workbench canvas"
+    },
+    {
+      "id": "button",
+      "level": 1,
+      "label": "Button",
+      "uses": [
+        "color"
+      ],
+      "properties": {
+        "label": {
+          "label": "Button label",
+          "type": "text",
+          "value": "Continue",
+          "max": 40
+        }
+      }
+    },
+    {
+      "id": "field",
+      "level": 1,
+      "label": "Form field",
+      "uses": [
+        "color"
+      ]
+    },
+    {
+      "id": "card",
+      "level": 2,
+      "label": "Card",
+      "uses": [
+        "button"
+      ]
+    },
+    {
+      "id": "home",
+      "level": 3,
+      "label": "Home",
+      "uses": [
+        "card"
+      ],
+      "properties": {
+        "heading": {
+          "label": "Title",
+          "type": "text",
+          "value": "Welcome",
+          "max": 80
+        }
+      }
+    },
+    {
+      "id": "flow",
+      "level": 4,
+      "label": "Navigation",
+      "uses": [
+        "home"
+      ],
+      "routes": {
+        "home": "home"
+      }
+    }
+  ],
+  "preview": [
+    {
+      "id": "home",
+      "label": "Home",
+      "items": [
+        "card"
+      ]
+    }
+  ]
 }

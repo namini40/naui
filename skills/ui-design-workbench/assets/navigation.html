@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Navigation · Design workbench</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #171620; color: #eeeaf6; font: 14px/1.5 system-ui, sans-serif; }
+header, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 8px 14px; background: #201e28; border-bottom: 1px solid #3b3749; }
+header a { color: #d7c8ff; }
+h1 { margin: 0 auto 0 0; font-size: 17px; }
+button { font: inherit; color: inherit; background: #282534; border: 1px solid #504761; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
+button:hover, button[aria-pressed=true] { border-color: #b9a2ff; background: #3d3458; }
+button:focus-visible, .journey:focus-visible { outline: 2px solid #b9a2ff; outline-offset: -2px; }
+output { min-width: 5ch; text-align: center; }
+main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 260px; }
+.journey { position: relative; overflow: clip; min-height: 0; touch-action: none; cursor: grab; background: radial-gradient(circle, #6a647e 1px, transparent 1px) #171620; background-size: 20px 20px; }
+.journey.dragging { cursor: grabbing; }
+.stage { position: absolute; transform-origin: 0 0; }
+.node, .transition { position: absolute; z-index: 1; }
+.node { display: grid; place-content: center; gap: 4px; width: 176px; height: 86px; background: #282534; text-align: center; }
+.node strong { font-size: 19px; }
+.node small { color: #c5bbd5; }
+.node.related { border-color: #977bd9; }
+.node.dimmed, .transition.dimmed, .line.dimmed, .arrow.dimmed { opacity: .42; }
+.transition.related { border-color: #977bd9; }
+.line.related { background: #b6a0e9; }
+.arrow.related { --wire: #b6a0e9; }
+.transition { transform: translate(-50%, -50%); white-space: nowrap; padding: 3px 8px; }
+.line { position: absolute; pointer-events: none; background: #8d78ba; }
+.line.active, .arrow.active { --wire: #ddcaff; }
+.line.active { background: var(--wire); }
+.arrow { position: absolute; pointer-events: none; border: 5px solid transparent; border-left: 9px solid var(--wire, #8d78ba); transform: translateY(-50%); }
+.arrow.back { transform: translate(-100%, -50%) rotate(180deg); }
+aside { min-height: 0; overflow: auto; padding: 15px; background: #25232f; border-left: 1px solid #3b3749; }
+aside h2 { margin: 0 0 10px; font-size: 17px; }
+aside p, aside dd { color: #c5bbd5; }
+aside dt { font-weight: 650; }
+aside dd { margin: 0 0 9px; }
+@media (max-width: 690px) {
+ main { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+ aside { max-height: 32dvh; border-left: 0; border-top: 1px solid #3b3749; }
+}
+</style>
+</head>
+<body>
+<header><h1>Navigation</h1><a href="workbench.html">Back to workbench</a></header>
+<div class="tools" role="group" aria-label="Journey board controls">
+  <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+  <output id="zoom-value" aria-label="Journey zoom">100%</output>
+  <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+  <button type="button" id="fit">Fit</button>
+  <button type="button" id="clear" disabled>Clear selection</button>
+</div>
+<main>
+<section class="journey" id="journey" tabindex="0" aria-label="Journey board. Drag the background or use arrow keys to pan. Scroll to zoom.">
+  <div class="stage" id="stage"></div>
+</section>
+<aside aria-labelledby="inspector-title">
+  <h2 id="inspector-title">Journey details</h2>
+  <div id="details" aria-live="polite"></div>
+</aside>
+</main>
+<script type="application/json" id="design"><!-- DESIGN --></script>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const model = JSON.parse(get('design').textContent);
+const screens = new Map(model.preview.map((screen, index) => [screen.id, {
+  ...screen, x: 28 + index * 352, y: 120, index,
+}]));
+const transitions = model.items.flatMap(item => item.transitions ?? []);
+const entry = model.preview[0]?.id;
+const board = get('journey');
+const stage = get('stage');
+const details = get('details');
+const boardWidth = Math.max(230, screens.size * 352 - 120);
+const boardHeight = 255 + transitions.length * 38;
+let selection;
+let offsetX = 0;
+let offsetY = 0;
+let scale = 1;
+let drag;
+const nodes = new Map();
+const wires = [];
+
+function element(tag, text = '', className = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+function place(node, x, y) {
+  node.style.left = x + 'px';
+  node.style.top = y + 'px';
+  stage.append(node);
+}
+function pick(label, className, action) {
+  const button = element('button', label, className);
+  button.type = 'button';
+  button.setAttribute('aria-pressed', 'false');
+  button.addEventListener('click', action);
+  return button;
+}
+function inform(rows) {
+  const list = element('dl');
+  for (const [label, value] of rows) list.append(element('dt', label), element('dd', value));
+  details.append(list);
+}
+function select(next) {
+  selection = next;
+  get('clear').disabled = !next;
+  details.replaceChildren();
+  const transition = next?.transition;
+  const outgoing = next?.id ? transitions.filter(route => route.from === next.id) : [];
+  const relatedNodes = new Set(transition ? [transition.from, transition.to] : outgoing.map(route => route.to));
+  for (const [id, button] of nodes) {
+    const active = next?.id === id;
+    const related = !active && relatedNodes.has(id);
+    button.setAttribute('aria-pressed', String(active));
+    button.classList.toggle('related', related);
+    button.classList.toggle('dimmed', Boolean(next) && !active && !related);
+  }
+  for (const wire of wires) {
+    const active = wire.transition === transition;
+    const related = outgoing.includes(wire.transition);
+    const dimmed = Boolean(next) && !active && !related;
+    wire.button.setAttribute('aria-pressed', String(active));
+    wire.button.classList.toggle('related', related);
+    wire.button.classList.toggle('dimmed', dimmed);
+    for (const piece of wire.pieces) {
+      piece.classList.toggle('active', active);
+      piece.classList.toggle('related', related);
+      piece.classList.toggle('dimmed', dimmed);
+    }
+  }
+  if (transition) {
+    details.append(element('p', screens.get(transition.from).label + ' → ' + screens.get(transition.to).label));
+    inform([
+      ['Trigger', transition.trigger],
+      ['Condition', transition.condition || 'Always'],
+      ['Result', transition.result || 'Opens the destination screen.'],
+      ['Destination', screens.get(transition.to).label],
+    ]);
+  } else if (next) {
+    const screen = screens.get(next.id);
+    details.append(element('p', screen.label));
+    inform([
+      ['Role', next.id === entry ? 'Entry screen' : 'Screen'],
+      ['Incoming', transitions.filter(route => route.to === next.id).map(route => route.trigger).join(', ') || 'None'],
+      ['Outgoing', transitions.filter(route => route.from === next.id).map(route => route.trigger).join(', ') || 'None'],
+    ]);
+  } else details.append(element('p', 'Select a screen or transition to inspect it.'));
+}
+
+for (const [id, screen] of screens) {
+  const button = pick('', 'node', () => select({ id }));
+  button.append(element('strong', screen.label));
+  if (id === entry) button.append(element('small', 'Entry screen'));
+  place(button, screen.x, screen.y);
+  nodes.set(id, button);
+}
+
+function line(x1, y1, x2, y2) {
+  const segment = element('div', '', 'line');
+  segment.setAttribute('aria-hidden', 'true');
+  segment.style.width = Math.max(2, Math.abs(x2 - x1)) + 'px';
+  segment.style.height = Math.max(2, Math.abs(y2 - y1)) + 'px';
+  place(segment, Math.min(x1, x2), Math.min(y1, y2));
+  return segment;
+}
+
+transitions.forEach((transition, index) => {
+  const from = screens.get(transition.from);
+  const to = screens.get(transition.to);
+  if (!from || !to) return;
+  const forward = to.index > from.index;
+  const y = forward ? 138 : 184;
+  const track = forward ? 80 - index * 16 : 225 + index * 34;
+  const source = forward ? from.x + 176 : from.x;
+  const end = forward ? to.x : to.x + 176;
+  const startBend = source + (forward ? 26 : -26);
+  const endBend = end + (forward ? -26 : 26);
+  const pieces = [
+    line(source, y, startBend, y), line(startBend, y, startBend, track),
+    line(startBend, track, endBend, track), line(endBend, track, endBend, y),
+    line(endBend, y, end, y),
+  ];
+  const arrow = element('div', '', forward ? 'arrow' : 'arrow back');
+  arrow.setAttribute('aria-hidden', 'true');
+  place(arrow, end + (forward ? -9 : 9), y + 1);
+  pieces.push(arrow);
+  const button = pick(transition.trigger, 'transition', () => select({ transition }));
+  button.setAttribute('aria-label', transition.trigger + ': ' + from.label + ' to ' + to.label);
+  place(button, (startBend + endBend) / 2, track);
+  wires.push({ transition, button, pieces });
+});
+
+function transform() {
+  stage.style.transform = 'translate(' + offsetX + 'px, ' + offsetY + 'px) scale(' + scale + ')';
+  board.style.backgroundPosition = offsetX + 'px ' + offsetY + 'px';
+  get('zoom-value').textContent = Math.round(scale * 100) + '%';
+}
+function zoom(next, x, y) {
+  next = Math.max(.08, Math.min(3, next));
+  offsetX = x - (x - offsetX) * next / scale;
+  offsetY = y - (y - offsetY) * next / scale;
+  scale = next;
+  transform();
+}
+function fit() {
+  const { clientWidth: width, clientHeight: height } = board;
+  if (!width || !height) return;
+  scale = Math.max(.08, Math.min(1.3, (width - 32) / boardWidth, (height - 32) / boardHeight));
+  offsetX = (width - boardWidth * scale) / 2;
+  offsetY = (height - boardHeight * scale) / 2;
+  transform();
+}
+get('fit').addEventListener('click', fit);
+get('clear').addEventListener('click', () => { select(); board.focus(); });
+get('zoom-out').addEventListener('click', () => zoom(scale / 1.2, board.clientWidth / 2, board.clientHeight / 2));
+get('zoom-in').addEventListener('click', () => zoom(scale * 1.2, board.clientWidth / 2, board.clientHeight / 2));
+board.addEventListener('wheel', event => {
+  event.preventDefault();
+  const bounds = board.getBoundingClientRect();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? board.clientHeight : 1;
+  zoom(scale * Math.exp(-event.deltaY * unit * .002), event.clientX - bounds.left, event.clientY - bounds.top);
+}, { passive: false });
+board.addEventListener('pointerdown', event => {
+  if (drag || (event.button !== 1 && (event.button !== 0 || event.target.closest('button')))) return;
+  event.preventDefault();
+  board.focus();
+  board.setPointerCapture(event.pointerId);
+  board.classList.add('dragging');
+  drag = { id: event.pointerId, x: event.clientX - offsetX, y: event.clientY - offsetY };
+});
+board.addEventListener('pointermove', event => {
+  if (drag?.id !== event.pointerId) return;
+  offsetX = event.clientX - drag.x;
+  offsetY = event.clientY - drag.y;
+  transform();
+});
+board.addEventListener('lostpointercapture', event => {
+  if (drag?.id !== event.pointerId) return;
+  drag = undefined;
+  board.classList.remove('dragging');
+});
+board.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && selection) { select(); board.focus(); return; }
+  if (event.target !== board) return;
+  const deltas = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30], ArrowDown: [0, 30] }[event.key];
+  if (!Array.isArray(deltas)) return;
+  event.preventDefault();
+  offsetX += deltas[0];
+  offsetY += deltas[1];
+  transform();
+});
+select();
+requestAnimationFrame(fit);
+</script>
+</body>
+</html>
